@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KiranaMitra | Rack It Up 2026</title>
+<style>
+:root{--bg:#0b1a16;--card:#142923;--ac:#6ee7b7;--tx:#e6f4ef;--mu:#8fb3a6;--red:#f87171}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:16px;max-width:900px;margin:auto}
+h1{color:var(--ac);margin:0}small,.mu{color:var(--mu)}
+.card{background:var(--card);border-radius:12px;padding:14px;margin:12px 0}
+button,input,select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #2c4a40;background:#0f221c;color:var(--tx)}
+button{background:var(--ac);color:#04251b;border:0;cursor:pointer;font-weight:600}
+button.g{background:#25d366}button.x{background:var(--red);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row input{flex:1;min-width:120px}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;text-align:left;border-bottom:1px solid #223f36}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stats div{background:#0f221c;padding:10px;border-radius:10px;text-align:center}
+.stats b{display:block;font-size:1.4em;color:var(--ac)}.low{color:var(--red);font-weight:700}
+#mic.on{background:var(--red);color:#fff}
+</style>
+</head>
+<body>
+<h1>KiranaMitra</h1>
+<small>Voice-first AI assistant for kirana stores | Rack It Up 2026</small>
+
+<div class="card">
+  <h3>Speak or type an entry</h3>
+  <p class="mu">Try: "Ramesh took 200 udhaar" or "Suresh paid 150". Hindi: "Ramesh ne 200 udhaar liya".</p>
+  <div class="row">
+    <select id="lang"><option value="en-IN">English</option><option value="hi-IN">Hindi</option><option value="kn-IN">Kannada</option></select>
+    <button id="mic">🎤 Speak</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <input id="txt" placeholder="Ramesh took 200 udhaar">
+    <button id="add">Add entry</button>
+  </div>
+  <p id="msg" class="mu"></p>
+</div>
+
+<div class="stats card">
+  <div><b id="sDue">₹0</b>Total dues</div>
+  <div><b id="sCust">0</b>Customers</div>
+  <div><b id="sLow">0</b>Low stock</div>
+</div>
+
+<div class="card">
+  <h3>Udhaar ledger</h3>
+  <table><thead><tr><th>Customer</th><th>Due</th><th>Phone</th><th></th></tr></thead><tbody id="led"></tbody></table>
+</div>
+
+<div class="card">
+  <h3>Stock</h3>
+  <div class="row">
+    <input id="iname" placeholder="Item (e.g. Rice)"><input id="iqty" type="number" placeholder="Qty" style="max-width:90px">
+    <button id="iadd">Add / Restock</button>
+  </div>
+  <table><thead><tr><th>Item</th><th>Qty</th><th>Alert</th><th></th></tr></thead><tbody id="stk"></tbody></table>
+  <small>Low-stock alert triggers at 5 or fewer units.</small>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let db=JSON.parse(localStorage.getItem('km')||'{"c":{},"s":{"Rice":20,"Sugar":4,"Oil":8}}');
+const save=()=>{localStorage.setItem('km',JSON.stringify(db));render()};
+const PAY=/(paid|pay|returned|jama|diye|diya|wapas|payment|ಕಟ್ಟಿ)/i;
+const NUM=/(\d+(?:\.\d+)?)/;
+
+// Parse spoken/typed sentence into {name, amount, type}
+function parse(t){
+  const n=t.match(NUM); if(!n) return null;
+  const amount=+n[1], type=PAY.test(t)?'pay':'credit';
+  const skip=/^(took|ne|ka|ki|rs|rupees|rupee|₹|udhaar|udhar|credit|liya|le|paid|pay|jama|diye|diya|of|for|a|the|and|to)$/i;
+  const w=t.replace(/\d+(\.\d+)?/g,' ').split(/\s+/).filter(x=>x&&!skip.test(x));
+  if(!w.length) return null;
+  return {name:w[0][0].toUpperCase()+w[0].slice(1),amount,type};
+}
+function addEntry(t){
+  const r=parse(t);
+  if(!r){$('msg').textContent='Could not understand. Say a name and an amount.';return}
+  const c=db.c[r.name]||(db.c[r.name]={due:0,phone:''});
+  c.due=Math.max(0,c.due+(r.type==='pay'?-r.amount:r.amount));
+  $('msg').textContent=`✔ ${r.name}: ${r.type==='pay'?'payment received':'udhaar added'} ₹${r.amount}`;
+  $('txt').value='';save();
+}
+$('add').onclick=()=>addEntry($('txt').value);
+$('txt').onkeydown=e=>{if(e.key==='Enter')addEntry($('txt').value)};
+
+// Voice input (Web Speech API; works in Chrome/Edge)
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){$('mic').disabled=true;$('mic').textContent='Voice not supported'}
+else{
+  const rec=new SR();rec.interimResults=false;
+  rec.onstart=()=>{$('mic').classList.add('on');$('mic').textContent='Listening...'};
+  rec.onend=()=>{$('mic').classList.remove('on');$('mic').textContent='🎤 Speak'};
+  rec.onerror=e=>$('msg').textContent='Mic error: '+e.error;
+  rec.onresult=e=>{const t=e.results[0][0].transcript;$('txt').value=t;addEntry(t)};
+  $('mic').onclick=()=>{rec.lang=$('lang').value;rec.start()};
+}
+
+// WhatsApp reminder
+function remind(name){
+  const c=db.c[name];
+  if(!c.phone){const p=prompt('WhatsApp number with country code (e.g. 919876543210):');if(!p)return;c.phone=p.replace(/\D/g,'');save()}
+  const m=`Namaste ${name}, a gentle reminder: your pending balance at our store is ₹${c.due}. Thank you!`;
+  window.open(`https://wa.me/${c.phone}?text=${encodeURIComponent(m)}`,'_blank');
+}
+const delC=n=>{delete db.c[n];save()};
+
+// Stock
+$('iadd').onclick=()=>{
+  const n=$('iname').value.trim(),q=+$('iqty').value;if(!n||!q)return;
+  const k=n[0].toUpperCase()+n.slice(1).toLowerCase();db.s[k]=(db.s[k]||0)+q;
+  $('iname').value=$('iqty').value='';save();
+};
+const sell=n=>{db.s[n]=Math.max(0,db.s[n]-1);save()};
+
+function render(){
+  const cs=Object.entries(db.c);
+  $('led').innerHTML=cs.map(([n,c])=>`<tr><td>${n}</td><td>₹${c.due}</td><td>${c.phone||'-'}</td>
+   <td><button class="g" onclick="remind('${n}')">WhatsApp</button> <button class="x" onclick="delC('${n}')">✕</button></td></tr>`).join('')||'<tr><td colspan=4 class="mu">No entries yet</td></tr>';
+  const ss=Object.entries(db.s);
+  $('stk').innerHTML=ss.map(([n,q])=>`<tr><td>${n}</td><td>${q}</td><td class="${q<=5?'low':'mu'}">${q<=5?'⚠ Restock soon':'OK'}</td>
+   <td><button onclick="sell('${n}')">Sell 1</button></td></tr>`).join('');
+  $('sDue').textContent='₹'+cs.reduce((a,[,c])=>a+c.due,0);
+  $('sCust').textContent=cs.length;
+  $('sLow').textContent=ss.filter(([,q])=>q<=5).length;
+}
+render();
+</script>
+</body>
+</html>
